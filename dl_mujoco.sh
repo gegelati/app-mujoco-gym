@@ -1,52 +1,41 @@
 #!/bin/bash
+# Download MuJoCo in mujoco-gym/lib_mujoco, where CMake looks for it (see MUJOCO_DIR in CMakeLists.txt).
+# Runs on Linux, macOS and Windows (Git Bash), with curl and CMake.
+set -e
 
-# Update and install wget and unzip if necessary
-sudo apt update
-sudo apt install -y wget unzip
-
-# Create the directory for the project
-LIB_DIR=$(pwd)
-
-# MuJoCo version
 MUJOCO_VERSION=3.6.0
+INSTALL_DIR="$(cd "$(dirname "$0")" && pwd)/lib_mujoco"
 
-# Download MuJoCo
-echo "Downloading MuJoCo..."
-MUJOCO_URL="https://github.com/google-deepmind/mujoco/releases/download/${MUJOCO_VERSION}/mujoco-${MUJOCO_VERSION}-linux-x86_64.tar.gz"
-wget -O mujoco-${MUJOCO_VERSION}-linux-x86_64.tar.gz "$MUJOCO_URL"
+# Archive of the release for this system
+case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64)        ARCHIVE="linux-x86_64.tar.gz" ;;
+    Linux-aarch64)       ARCHIVE="linux-aarch64.tar.gz" ;;
+    Darwin-*)            ARCHIVE="macos-universal2.dmg" ;;
+    MINGW*|MSYS*|CYGWIN*) ARCHIVE="windows-x86_64.zip" ;;
+    *) echo "Error: no MuJoCo release for $(uname -s) $(uname -m)."; exit 1 ;;
+esac
+ARCHIVE="mujoco-${MUJOCO_VERSION}-${ARCHIVE}"
 
-# Check if the download was successful
-if [ $? -ne 0 ]; then
-    echo "Error: Failed to download MuJoCo."
-    exit 1
-fi
+rm -rf "$INSTALL_DIR"
+mkdir -p "$INSTALL_DIR"
+cd "$INSTALL_DIR"
 
-# Extract the downloaded file
+echo "Downloading $ARCHIVE..."
+curl -fL -o "$ARCHIVE" "https://github.com/google-deepmind/mujoco/releases/download/${MUJOCO_VERSION}/${ARCHIVE}"
+
 echo "Extracting MuJoCo..."
-tar -xzf mujoco-${MUJOCO_VERSION}-linux-x86_64.tar.gz
-
-# Check if the extraction was successful
-if [ $? -ne 0 ]; then
-    echo "Error: Failed to extract MuJoCo."
-    rm mujoco-${MUJOCO_VERSION}-linux-x86_64.tar.gz
-    exit 1
-fi
-
-# Remove the archive file
-echo "Cleaning up temporary files..."
-rm mujoco-${MUJOCO_VERSION}-linux-x86_64.tar.gz
-
-# Move MuJoCo to the lib directory
-echo "Moving MuJoCo to the lib directory..."
-mv mujoco-${MUJOCO_VERSION} "mujoco"
-
-# Verify that MuJoCo was installed correctly
-echo "Verifying MuJoCo installation..."
-if [ -d "$LIB_DIR/mujoco" ]; then
-    echo "MuJoCo has been successfully installed in $LIB_DIR/mujoco/."
+if [[ "$ARCHIVE" == *.dmg ]]; then
+    hdiutil attach -quiet -nobrowse -mountpoint dmg "$ARCHIVE"
+    cp -R dmg/mujoco.framework .
+    hdiutil detach -quiet dmg
 else
-    echo "Error: MuJoCo directory does not exist."
-    exit 1
+    cmake -E tar xf "$ARCHIVE"
+    # The Linux archive has a folder mujoco-X.Y.Z, the Windows one does not.
+    if [ -d "mujoco-${MUJOCO_VERSION}" ]; then
+        mv "mujoco-${MUJOCO_VERSION}"/* .
+        rmdir "mujoco-${MUJOCO_VERSION}"
+    fi
 fi
+rm "$ARCHIVE"
 
-echo "You can now configure your CMake project."
+echo "MuJoCo is installed in $INSTALL_DIR."

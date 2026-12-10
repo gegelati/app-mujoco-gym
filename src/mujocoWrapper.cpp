@@ -3,6 +3,9 @@
 #include <limits>
 
 #include "mujocoWrapper.h"
+#ifdef MUJOCO_RENDER
+#include "mujocoRender.h"
+#endif
 
 
 void MujocoWrapper::setStateAt(size_t index, double value)
@@ -37,6 +40,16 @@ void MujocoWrapper::reset(size_t seed)
 double MujocoWrapper::getLastReward() const
 {
 	return this->lastReward;
+}
+
+void MujocoWrapper::render()
+{
+#ifdef MUJOCO_RENDER
+	MujocoRender::addFrame(this->nbActionsExecuted, this->model_path_, std::vector<double>(d_->qpos, d_->qpos + m_->nq),
+						   m_->opt.timestep * frame_skip_);
+#else
+	throw std::runtime_error("MujocoWrapper::render: the application is built without render, set MUJOCO_RENDER to ON");
+#endif
 }
 
 

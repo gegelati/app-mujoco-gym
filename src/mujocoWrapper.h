@@ -65,6 +65,16 @@ public:
 	/// Inherited via ReinforcementEnvironment
 	virtual double getLastReward() const override;
 
+	/**
+	* \brief Show the environment in a window, with GLFW (see MujocoRender).
+	*
+	* Each episode rendered is a replay of the window, shown while the
+	* training goes on.
+	*
+	* \throw std::runtime_error if the application is built without render (MUJOCO_RENDER).
+	*/
+	virtual void render() override;
+
 	// MuJoCo data structures
     mjModel* m_ = NULL;  // MuJoCo model
     mjData* d_ = NULL;   // MuJoCo data
