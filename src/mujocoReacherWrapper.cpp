@@ -6,12 +6,12 @@
 
 
 
-void MujocoReacherWrapper::reset(size_t seed, Learn::LearningMode mode, uint16_t iterationNumber, uint64_t generationNumber)
+void MujocoReacherWrapper::reset(size_t seed)
 {
-	MujocoWrapper::reset(seed, mode, iterationNumber, generationNumber);
+	MujocoWrapper::reset(seed);
 
 	std::vector<double> qpos(m_->nq);
-	for (size_t i = 0; i < 2; i++) {
+	for (size_t i = 0; i < qpos.size(); i++) {
 		qpos[i] = init_qpos_[i] + this->rng.getDouble(-reset_noise_scale_pos, reset_noise_scale_pos);
 	}
 	std::vector<double> qvel(m_->nv - 2);
@@ -57,39 +57,40 @@ void MujocoReacherWrapper::computeState() {
 
     // Add cos(theta) to the current state
     for (double cos_val : cos_theta) {
-        currentState.setDataAt(typeid(double), index++, cos_val);
+        setStateAt(index++, cos_val);
     }
 
     // Add sin(theta) to the current state
     for (double sin_val : sin_theta) {
-        currentState.setDataAt(typeid(double), index++, sin_val);
+        setStateAt(index++, sin_val);
     }
 
     // Add qpos[2:] to the current state
     for (int i = 2; i < m_->nq; ++i) {
-        currentState.setDataAt(typeid(double), index++, d_->qpos[i]);
+        setStateAt(index++, d_->qpos[i]);
     }
 
     // Add qvel[0:2] to the current state
     for (int i = 0; i < 2; ++i) {
-        currentState.setDataAt(typeid(double), index++, d_->qvel[i]);
+        setStateAt(index++, d_->qvel[i]);
     }
 
     // Calculate and add xpos differences to the current state
     std::vector<double> dist_diff = {
         *(d_->xpos + 3 * 3) - *(d_->xpos + 3 * 4),
-        *(d_->xpos + 3 * 3 + 1) - *(d_->xpos + 3 * 4 + 1)
+        *(d_->xpos + 3 * 3 + 1) - *(d_->xpos + 3 * 4 + 1),
+        *(d_->xpos + 3 * 3 + 2) - *(d_->xpos + 3 * 4 + 2)
     };
 
     for (double dist_val : dist_diff) {
-        currentState.setDataAt(typeid(double), index++, dist_val);
+        setStateAt(index++, dist_val);
     }
 }
 
 
-void MujocoReacherWrapper::doActions(std::vector<double> actionsID)
+void MujocoReacherWrapper::applyAction(const Data::DataValue& action)
 {
-    this->registerStateAndAction(actionsID);
+	std::vector<double> actionsID = this->getActions(action);
         //auto vec = d_->xipos;
 	// xipos id : fingertip = 3 , target = 4
 	std::vector<double> dist_diff = {*(d_->xpos + 3 * 3) - *(d_->xpos + 3 * 4) , 
@@ -105,7 +106,7 @@ void MujocoReacherWrapper::doActions(std::vector<double> actionsID)
 	this->computeState();
 
 	// Incremente the reward.
-	this->totalReward += reward;
+	this->lastReward = reward;
 
 	this->nbActionsExecuted++;
 
@@ -117,19 +118,11 @@ bool MujocoReacherWrapper::isCopyable() const
 	return true;
 }
 
-Learn::LearningEnvironment* MujocoReacherWrapper::clone() const
+std::shared_ptr<Evaluation::ReinforcementEnvironment> MujocoReacherWrapper::cloneSharedPtr() const
 {
-	return new MujocoReacherWrapper(*this);
+	return std::make_shared<MujocoReacherWrapper>(*this);
 }
 
-double MujocoReacherWrapper::getScore() const
-{
-	return totalReward;
-}
-double MujocoReacherWrapper::getUtility() const
-{
-	return totalReward;
-}
 
 bool MujocoReacherWrapper::isTerminal() const
 {

@@ -2,72 +2,68 @@
 #define MUJOCO_WRAPPER_H
 
 #include <gegelati.h>
-#include <mujoco.h>
-
-#include "../descriptors.h"
+#include <mujoco/mujoco.h>
 
 /**
-* \brief Inverted pendulum LearningEnvironment.
+* \brief Base of the MuJoCo environments.
 *
-* The code of the class is adapted from Florian Arrestier's code released
-* under CECILL-C License.
-* Link: https://github.com/preesm/preesm-apps/tree/master/org.ietr.preesm.reinforcement_learning
+* The data source is the state, an array of stateSize doubles. An action is an
+* array of nbActions doubles in [-1, 1].
 */
-
-
-
-class MujocoWrapper : public Learn::LearningEnvironment
+class MujocoWrapper : public Evaluation::ContinuousReinforcementEnvironment
 {
 protected:
 
 	/// Randomness control
-	Mutator::RNG rng;
+	RNG::RNG rng;
 
-	/// Total reward accumulated since the last reset
-	double totalReward = 0.0;
-    double totalUtility = 0.0;
+	/// Reward of the last action
+	double lastReward = 0.0;
 
 	/// Number of actions since the last reset
 	uint64_t nbActionsExecuted = 0;
 
+	uint64_t nbActions;
 	uint64_t stateSize;
-	Data::PrimitiveTypeArray<double> currentState;
 
-	std::vector<std::vector<double>> stateData;
-	std::vector<std::vector<double>> actionData;
-	bool saveStateAndAction = false;
+	/// Setter for the value at the given index of the state (the data source).
+	void setStateAt(size_t index, double value);
 
-	std::vector<int> feet_geom_ids_;
-	std::vector<bool> feet_in_contact_;
-	std::unordered_map<int, size_t> footGeomToIndex;
+	/// Get the action as a vector of doubles.
+	std::vector<double> getActions(const Data::DataValue& action) const;
+
+	/// Draw a value from the normal distribution N(0, 1) with rng (Box-Muller, the same values on every platform).
+	double getNormal();
 
 public:
+	/// Maximum number of actions per episode (as gymnasium).
+	static constexpr uint64_t MAX_STEPS = 1000;
 
 	/**
 	* \brief Default constructor.
 	*
-	* Attributes angle and velocity are set to 0.0 by default.
+	* The state is set to 0.0 by default.
 	*/
-	MujocoWrapper(uint64_t nbActions, uint64_t stateSizes) :
-		LearningEnvironment(nbActions, false), stateSize{stateSizes},
-		currentState{ stateSizes }
-	{};
+	MujocoWrapper(uint64_t nbActions, uint64_t stateSizes, uint64_t maxSteps = MAX_STEPS) :
+		ContinuousReinforcementEnvironment(
+			{ Dimensions::Requirement(Data::DataType::type<double>({ stateSizes })) }, nbActions, -1.0, 1.0, maxSteps),
+		nbActions{nbActions}, stateSize{stateSizes}
+	{
+		this->dataSources.push_back(Data::DataValue::array1d(std::vector<double>(stateSizes, 0.0)));
+	};
 
 	/**
 	* \brief Copy constructor for the MujocoWrapper.
 	*
-	* Default copy constructor since all attributes are trivially copyable.
+	* The data sources cannot be copied: the state is set to 0.0.
 	*/
-	MujocoWrapper(const MujocoWrapper& other) : LearningEnvironment(other.nbActions, false),
-		stateSize{other.stateSize}, currentState{other.currentState} {}
-	
+	MujocoWrapper(const MujocoWrapper& other) : MujocoWrapper(other.nbActions, other.stateSize, other.maxSteps) {}
 
-	/// Inherited via LearningEnvironment
-	virtual void reset(size_t seed = 0, Learn::LearningMode mode = Learn::LearningMode::TRAINING,
-					   uint16_t iterationNumber = 0, uint64_t generationNumber = 0) override;
+	/// Inherited via ReinforcementEnvironment
+	virtual void reset(size_t seed = 0) override;
 
-	/// Inherited via LearningEnvironment
-	virtual std::vector<std::reference_wrapper<const Data::DataHandler>> getDataSources() override;
+	/// Inherited via ReinforcementEnvironment
+	virtual double getLastReward() const override;
 
 	// MuJoCo data structures
     mjModel* m_ = NULL;  // MuJoCo model
@@ -91,26 +87,11 @@ public:
     void do_simulation(std::vector<double>& ctrl, int n_frames);
 
 
-	Data::PrimitiveTypeArray<double>& getCurrentState();
 	uint64_t getStateSize(){
 		return stateSize;
 	}
 
 	std::string ExpandEnvVars(const std::string &str);
-
-	virtual void registerStateAndAction(const std::vector<double>& actionsID);
-	virtual void printStateAndAction(std::string path) const;
-
-	// Getter for  feet_geom_ids_, feet_in_contact_ and footGeomToIndex
-	const std::vector<int>& getFeetGeomIds() const {
-		return feet_geom_ids_;
-	}
-	const std::vector<bool>& getFeetInContact() const {
-		return feet_in_contact_;
-	}
-	const std::unordered_map<int, size_t>& getFootGeomToIndex() const {
-		return footGeomToIndex;
-	}
 
 };
 

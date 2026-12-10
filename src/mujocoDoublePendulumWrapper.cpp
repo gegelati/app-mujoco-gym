@@ -11,35 +11,24 @@ bool MujocoDoublePendulumWrapper::isCopyable() const
 	return true;
 }
 
-Learn::LearningEnvironment* MujocoDoublePendulumWrapper::clone() const
+std::shared_ptr<Evaluation::ReinforcementEnvironment> MujocoDoublePendulumWrapper::cloneSharedPtr() const
 {
-	return new MujocoDoublePendulumWrapper(*this);
+	return std::make_shared<MujocoDoublePendulumWrapper>(*this);
 }
 
-double MujocoDoublePendulumWrapper::getScore() const
-{
-	return totalReward;
-}
-double MujocoDoublePendulumWrapper::getUtility() const
-{
-	return totalReward;
-}
 
-void MujocoDoublePendulumWrapper::reset(size_t seed, Learn::LearningMode mode, uint16_t iterationNumber, uint64_t generationNumber)
+void MujocoDoublePendulumWrapper::reset(size_t seed)
 {
-	MujocoWrapper::reset(seed, mode, iterationNumber, generationNumber);
+	MujocoWrapper::reset(seed);
 
 	std::vector<double> qpos(m_->nq);
 	for (size_t i = 0; i < qpos.size(); i++) {
 		qpos[i] = init_qpos_[i] + this->rng.getDouble(-reset_noise_scale_, reset_noise_scale_);
 	}
 
-    std::mt19937 generator(rng.getInt32(0, 10000000)); // 42 est la graine
-    std::normal_distribution<double> distribution(0, reset_noise_scale_);
-
 	std::vector<double> qvel(m_->nv);
 	for (size_t i = 0; i < qvel.size(); i++) {
-		qvel[i] = init_qvel_[i] + distribution(generator);
+		qvel[i] = init_qvel_[i] + reset_noise_scale_ * this->getNormal();
 	}
 	mj_resetData(m_, d_);
 	set_state(qpos, qvel);
@@ -47,9 +36,9 @@ void MujocoDoublePendulumWrapper::reset(size_t seed, Learn::LearningMode mode, u
 
 }
 
-void MujocoDoublePendulumWrapper::doActions(std::vector<double> actionsID)
+void MujocoDoublePendulumWrapper::applyAction(const Data::DataValue& action)
 {
-    this->registerStateAndAction(actionsID);
+	std::vector<double> actionsID = this->getActions(action);
 
 	do_simulation(actionsID, frame_skip_);
 	this->computeState();
@@ -72,7 +61,7 @@ void MujocoDoublePendulumWrapper::doActions(std::vector<double> actionsID)
 
 
 	// Incremente the reward.
-	this->totalReward += reward;
+	this->lastReward = reward;
 
 	this->nbActionsExecuted++;
 }
@@ -99,22 +88,22 @@ bool MujocoDoublePendulumWrapper::isTerminal() const
 
 void MujocoDoublePendulumWrapper::computeState(){
 		
-	currentState.setDataAt(typeid(double), 0, d_->qpos[0]);
+	setStateAt(0, d_->qpos[0]);
 
-	currentState.setDataAt(typeid(double), 1, sin(d_->qpos[1]));
-	currentState.setDataAt(typeid(double), 2, sin(d_->qpos[2]));
+	setStateAt(1, sin(d_->qpos[1]));
+	setStateAt(2, sin(d_->qpos[2]));
 
-	currentState.setDataAt(typeid(double), 3, cos(d_->qpos[1]));
-	currentState.setDataAt(typeid(double), 4, cos(d_->qpos[2]));
+	setStateAt(3, cos(d_->qpos[1]));
+	setStateAt(4, cos(d_->qpos[2]));
 
 	// obs[5], obs[6], obs[7]: qvel[0], qvel[1], qvel[2], clipped to [-10,10]
 	for (int i = 0; i < 3; i++) {
-		currentState.setDataAt(typeid(double), 5 + i, std::max(std::min(d_->qvel[i], 10.0), -10.0));
+		setStateAt(5 + i, std::max(std::min(d_->qvel[i], 10.0), -10.0));
 	}
 
 	// obs[8], obs[9], obs[10]: qfrc_constraint[0], [1], [2], clipped to [-10,10]
 	for (int i = 0; i < 3; i++) {
-		currentState.setDataAt(typeid(double), 8 + i, std::max(std::min(d_->qfrc_constraint[i], 10.0), -10.0));
+		setStateAt(8 + i, std::max(std::min(d_->qfrc_constraint[i], 10.0), -10.0));
 	}
 
 }

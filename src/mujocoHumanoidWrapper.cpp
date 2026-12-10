@@ -14,8 +14,8 @@ std::array<double, 2> MujocoHumanoidWrapper::massCenter() const
         // Weight each body's position by its mass in the x and y directions
         double mass = m_->body_mass[i];
         mass_sum += mass;
-        weighted_x_sum += mass * d_->xpos[3 * i];      // xpos x-coordinate
-        weighted_y_sum += mass * d_->xpos[3 * i + 1];  // xpos y-coordinate
+        weighted_x_sum += mass * d_->xipos[3 * i];      // xpos x-coordinate
+        weighted_y_sum += mass * d_->xipos[3 * i + 1];  // xpos y-coordinate
     }
 
     // Return the center of mass in x and y directions
@@ -23,9 +23,9 @@ std::array<double, 2> MujocoHumanoidWrapper::massCenter() const
 }
 
 
-void MujocoHumanoidWrapper::reset(size_t seed, Learn::LearningMode mode, uint16_t iterationNumber, uint64_t generationNumber)
+void MujocoHumanoidWrapper::reset(size_t seed)
 {
-	MujocoWrapper::reset(seed, mode, iterationNumber, generationNumber);
+	MujocoWrapper::reset(seed);
 
 
     std::vector<double> qpos(m_->nq);
@@ -42,9 +42,9 @@ void MujocoHumanoidWrapper::reset(size_t seed, Learn::LearningMode mode, uint16_
 
 }
 
-void MujocoHumanoidWrapper::doActions(std::vector<double> actionsID)
+void MujocoHumanoidWrapper::applyAction(const Data::DataValue& action)
 {
-    this->registerStateAndAction(actionsID);
+	std::vector<double> actionsID = this->getActions(action);
 
     // Record the initial center of mass position before the action
     auto com_before = massCenter();
@@ -74,8 +74,7 @@ void MujocoHumanoidWrapper::doActions(std::vector<double> actionsID)
     this->computeState();
 
     // Increment the total reward and the count of executed actions
-	this->totalReward += reward + int(use_healthy_reward) * healthy_reward();
-	this->totalUtility += reward + healthy_reward();
+	this->lastReward = reward + int(use_healthy_reward) * healthy_reward();
     this->nbActionsExecuted++;
 }
 
@@ -85,23 +84,11 @@ bool MujocoHumanoidWrapper::isCopyable() const
     return true;
 }
 
-Learn::LearningEnvironment* MujocoHumanoidWrapper::clone() const
+std::shared_ptr<Evaluation::ReinforcementEnvironment> MujocoHumanoidWrapper::cloneSharedPtr() const
 {
-    return new MujocoHumanoidWrapper(*this);
+    return std::make_shared<MujocoHumanoidWrapper>(*this);
 }
 
-double MujocoHumanoidWrapper::getScore() const
-{
-    return totalReward;
-}
-double MujocoHumanoidWrapper::getUtility() const
-{
-    return totalUtility;
-}
-bool MujocoHumanoidWrapper::isUsingUtility() const
-{
-	return !use_healthy_reward;
-}
 
 bool MujocoHumanoidWrapper::isTerminal() const
 {
@@ -135,23 +122,11 @@ double MujocoHumanoidWrapper::contact_cost() {
 }
 
 bool MujocoHumanoidWrapper::is_healthy() const {
-    for (int i = 0; i < m_->nq; i++) if (!std::isfinite(d_->qpos[i])) return false;
-    for (int i = 0; i < m_->nv; i++) if (!std::isfinite(d_->qvel[i])) return false;
-    return (d_->qpos[2] >= healthy_z_range_[0] && d_->qpos[2] <= healthy_z_range_[1]);
+    return (d_->qpos[2] > healthy_z_range_[0] && d_->qpos[2] < healthy_z_range_[1]);
 }
 
 void MujocoHumanoidWrapper::computeState() {
-    int globalIndex = 0;
     int stateIndex = 0;
-    
-    // Accepted indices from the filtered image
-    std::set<int> acceptedIndices = {
-        1, 9, 18, 24, 30, 35, 37, 61, 62, 68, 71, 76, 79, 85, 86, 88, 91, 93, 95,
-        102, 105, 109, 114, 116, 115, 118, 124, 126, 131, 132, 137, 139, 141, 144,
-        145, 147, 154, 155, 156, 157, 162, 176, 188, 191, 197, 199, 203, 221, 222,
-        226, 228, 229, 236, 244, 252, 263, 275, 296, 298, 320, 321, 335, 371
-    };
-    bool normalMode = true;
 
     int reduction = 0;
     if (exclude_current_positions_from_observation_) {
@@ -160,68 +135,38 @@ void MujocoHumanoidWrapper::computeState() {
 
     // Get position (qpos)
     for (int i = reduction; i < m_->nq; i++) {
-        if (normalMode || acceptedIndices.count(globalIndex)) {
-            currentState.setDataAt(typeid(double), stateIndex, d_->qpos[i]);
-            stateIndex++;
-        }
-        globalIndex++;
+        setStateAt(stateIndex, d_->qpos[i]);
+        stateIndex++;
     }
 
     // Get velocity (qvel)
     for (int i = 0; i < m_->nv; i++) {
-        if (normalMode || acceptedIndices.count(globalIndex)) {
-            currentState.setDataAt(typeid(double), stateIndex, d_->qvel[i]);
-            stateIndex++;
-        }
-        globalIndex++;
+        setStateAt(stateIndex, d_->qvel[i]);
+        stateIndex++;
     }
 
     // Get center of mass inertia (cinert)
     for (int i = 0; i < 10 * m_->nbody; i++) {
-        if (normalMode || acceptedIndices.count(globalIndex)) {
-            currentState.setDataAt(typeid(double), stateIndex, d_->cinert[i]);
-            stateIndex++;
-        }
-        globalIndex++;
+        setStateAt(stateIndex, d_->cinert[i]);
+        stateIndex++;
     }
 
     // Get center of mass velocity (cvel)
     for (int i = 0; i < 6 * m_->nbody; i++) {
-        if (normalMode || acceptedIndices.count(globalIndex)) {
-            currentState.setDataAt(typeid(double), stateIndex, d_->cvel[i]);
-            stateIndex++;
-        }
-        globalIndex++;
+        setStateAt(stateIndex, d_->cvel[i]);
+        stateIndex++;
     }
 
     // Get actuator forces (qfrc_actuator)
     for (int i = 0; i < m_->nv; i++) {
-        if (normalMode || acceptedIndices.count(globalIndex)) {
-            currentState.setDataAt(typeid(double), stateIndex, d_->qfrc_actuator[i]);
-            stateIndex++;
-        }
-        globalIndex++;
+        setStateAt(stateIndex, d_->qfrc_actuator[i]);
+        stateIndex++;
     }
 
     // Get external contact forces (cfrc_ext)
     for (int i = 0; i < 6 * m_->nbody; i++) {
-        if (normalMode || acceptedIndices.count(globalIndex)) {
-            currentState.setDataAt(typeid(double), stateIndex, d_->cfrc_ext[i]);
-            stateIndex++;
-        }
-        globalIndex++;
+        setStateAt(stateIndex, d_->cfrc_ext[i]);
+        stateIndex++;
     }
 }
 
-
-void MujocoHumanoidWrapper::initialize_feet_info() {
-
-	// Initialize values for feet contact
-    feet_geom_ids_.clear();
-    feet_geom_ids_.push_back(mj_name2id(m_, mjOBJ_GEOM, "right_foot"));
-    feet_geom_ids_.push_back(mj_name2id(m_, mjOBJ_GEOM, "left_foot"));
-
-    for (size_t j = 0; j < feet_geom_ids_.size(); ++j) {
-        footGeomToIndex[feet_geom_ids_[j]] = j;
-    }
-}

@@ -11,7 +11,7 @@ protected:
 
 	const std::string xmlFile;
 	// Parameters
-	double reset_noise_scale_ = 5e-3;
+	double reset_noise_scale_ = 0.1;
 public:
 
 	
@@ -51,46 +51,21 @@ public:
         // Free MuJoCo model and data
         mj_deleteData(d_);
         mj_deleteModel(m_);
-
-        // Terminate GLFW (crashes with Linux NVidia drivers)
-#if defined(__APPLE__) || defined(_WIN32)
-        glfwTerminate();
-#endif
     }
 
-	/// Inherited via LearningEnvironment
-	virtual void reset(size_t seed = 0, Learn::LearningMode mode = Learn::LearningMode::TRAINING,
-					   uint16_t iterationNumber = 0, uint64_t generationNumber = 0) override;
+	/// Inherited via ReinforcementEnvironment
+	virtual void reset(size_t seed = 0) override;
 
 
-	/// Inherited via LearningEnvironment
-	virtual void doActions(std::vector<double> actionsID) override;
+	/// Inherited via ReinforcementEnvironment
+	virtual void applyAction(const Data::DataValue& action) override;
 
-	/// Inherited via LearningEnvironment
+	/// Inherited via ReinforcementEnvironment
 	virtual bool isCopyable() const override;
 
-	/// Inherited via LearningEnvironment
-	virtual LearningEnvironment* clone() const;
+	/// Inherited via ReinforcementEnvironment
+	virtual std::shared_ptr<Evaluation::ReinforcementEnvironment> cloneSharedPtr() const override;
 
-	/**
-	* \brief Get a score for the pendulum stabilization.
-	*
-	* The score returned at any time can either be positive or negative.
-	*
-	* A positive score is returned if the pendulum has been stabilized, that is,
-	* the isTerminal() method returns true.
-	* In such a case, the returned score will be $10 / ln(nbActionExecuted)$
-	* such that shorter convergence time leads to higher scores.
-	*
-	* A negative score is returned if the pendulum has not been stabilized
-	* (yet).
-	* In such a case, the returned score simply is the average reward since
-	* the last reset.
-	*
-	* \return a double value corresponding to the score.
-	*/
-	virtual double getScore() const override;
-	virtual double getUtility() const override;
 
 	/**
 	* \brief Is the pendulum considered stabilized.

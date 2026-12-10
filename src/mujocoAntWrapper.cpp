@@ -6,9 +6,9 @@
 
 
 
-void MujocoAntWrapper::reset(size_t seed, Learn::LearningMode mode, uint16_t iterationNumber, uint64_t generationNumber)
+void MujocoAntWrapper::reset(size_t seed)
 {
-	MujocoWrapper::reset(seed, mode, iterationNumber, generationNumber);
+	MujocoWrapper::reset(seed);
 
 
 	std::vector<double> qpos(m_->nq);
@@ -17,7 +17,7 @@ void MujocoAntWrapper::reset(size_t seed, Learn::LearningMode mode, uint16_t ite
 	}
 	std::vector<double> qvel(m_->nv);
 	for (size_t i = 0; i < qvel.size(); i++) {
-		qvel[i] = init_qvel_[i] + this->rng.getDouble(0.0, reset_noise_scale_);
+		qvel[i] = init_qvel_[i] + reset_noise_scale_ * this->getNormal();
 	}
 	mj_resetData(m_, d_);
 	set_state(qpos, qvel);
@@ -25,13 +25,13 @@ void MujocoAntWrapper::reset(size_t seed, Learn::LearningMode mode, uint16_t ite
 
 }
 
-void MujocoAntWrapper::doActions(std::vector<double> actionsID)
+void MujocoAntWrapper::applyAction(const Data::DataValue& action)
 {
-    this->registerStateAndAction(actionsID);
-	auto x_pos_before = d_->qpos[0];
+	std::vector<double> actionsID = this->getActions(action);
+	auto x_pos_before = d_->xpos[3 * main_body];
 
 	do_simulation(actionsID, frame_skip_);
-	auto x_pos_after = d_->qpos[0];
+	auto x_pos_after = d_->xpos[3 * main_body];
 	auto x_vel = (x_pos_after - x_pos_before) / (m_->opt.timestep * frame_skip_);
 	auto forward_reward = x_vel * forward_reward_weight;
 	auto rewards = forward_reward;
@@ -45,8 +45,7 @@ void MujocoAntWrapper::doActions(std::vector<double> actionsID)
 	double healthyReward = healthy_reward();
 
 	// Incremente the reward.
-	this->totalReward += reward + int(use_healthy_reward) * healthyReward;
-	this->totalUtility += reward + healthyReward;
+	this->lastReward = reward + int(use_healthy_reward) * healthyReward;
 
 	this->nbActionsExecuted++;
 
@@ -57,24 +56,12 @@ bool MujocoAntWrapper::isCopyable() const
 	return true;
 }
 
-Learn::LearningEnvironment* MujocoAntWrapper::clone() const
+std::shared_ptr<Evaluation::ReinforcementEnvironment> MujocoAntWrapper::cloneSharedPtr() const
 {
-	return new MujocoAntWrapper(*this);
+	return std::make_shared<MujocoAntWrapper>(*this);
 }
 
-double MujocoAntWrapper::getScore() const
-{
-	return totalReward;
-}
-double MujocoAntWrapper::getUtility() const
-{
-	return totalUtility;
-}
 
-bool MujocoAntWrapper::isUsingUtility() const
-{
-	return !use_healthy_reward;
-}
 
 bool MujocoAntWrapper::isTerminal() const
 {
@@ -82,7 +69,7 @@ bool MujocoAntWrapper::isTerminal() const
 }
 
 double MujocoAntWrapper::healthy_reward() {
-	return static_cast<double>(is_healthy()) * healthy_reward_;
+	return static_cast<double>(is_healthy() || terminate_when_unhealthy_) * healthy_reward_;
 }
 
 double MujocoAntWrapper::control_cost(std::vector<double>& action) {
@@ -105,46 +92,17 @@ bool MujocoAntWrapper::is_healthy() const{
 void MujocoAntWrapper::computeState(){
 	int index = 0;
 	int reduction = 0;
-	int falseIndex = 0;
-	bool classicMode = true;
 	if(exclude_current_positions_from_observation_){
 		reduction = 2;
 	}
 	for (int i = reduction; i < m_->nq; i++) 
 	{
-		if(classicMode || (index != 2 &&
-		   index != 3 &&
-		   index != 8)){
-			currentState.setDataAt(typeid(double), falseIndex, d_->qpos[i]);
-			falseIndex++;
-		}
+		setStateAt(index, d_->qpos[i]);
 		index++;
 	}
 	for (int i = 0; i < m_->nv; i++) 
 	{
-		if(classicMode || (index != 13 &&
-		   !(index > 15 &&
-		   index < 21) && 
-		   index != 22 && 
-		   index != 24 && 
-		   index != 25)){
-			currentState.setDataAt(typeid(double), falseIndex, d_->qvel[i]);
-			falseIndex++;
-		}
+		setStateAt(index, d_->qvel[i]);
 		index++;
-	}
-}
-
-void MujocoAntWrapper::initialize_feet_info() {
-
-	// Initialize values for feet contact
-	feet_geom_ids_.clear();
-	feet_geom_ids_.push_back(mj_name2id(m_, mjOBJ_GEOM, "left_ankle_geom"));
-	feet_geom_ids_.push_back(mj_name2id(m_, mjOBJ_GEOM, "right_ankle_geom"));
-	feet_geom_ids_.push_back(mj_name2id(m_, mjOBJ_GEOM, "third_ankle_geom"));
-	feet_geom_ids_.push_back(mj_name2id(m_, mjOBJ_GEOM, "fourth_ankle_geom"));
-
-	for (size_t j = 0; j < feet_geom_ids_.size(); ++j) {
-		footGeomToIndex[feet_geom_ids_[j]] = j;
 	}
 }

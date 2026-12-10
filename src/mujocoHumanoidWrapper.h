@@ -34,8 +34,6 @@ public:
         model_path_ = MujocoWrapper::ExpandEnvVars(xmlFile);
         initialize_simulation();
         
-		// Initialize the descriptors
-		initialize_feet_info();
     }
 
     MujocoHumanoidWrapper(const MujocoHumanoidWrapper &other) :
@@ -54,28 +52,20 @@ public:
         initialize_simulation();
 
         
-		// Initialize the descriptors
-		initialize_feet_info();
     }
 
 
     ~MujocoHumanoidWrapper() {
         mj_deleteData(d_);
         mj_deleteModel(m_);
-#if defined(__APPLE__) || defined(_WIN32)
-        glfwTerminate();
-#endif
     }
 
-    virtual void reset(size_t seed = 0, Learn::LearningMode mode = Learn::LearningMode::TRAINING, uint16_t iterationNumber = 0, uint64_t generationNumber = 0) override;
-    virtual void doActions(std::vector<double> actionsID) override;
+    virtual void reset(size_t seed = 0) override;
+    virtual void applyAction(const Data::DataValue& action) override;
     virtual bool isCopyable() const override;
-    virtual LearningEnvironment* clone() const override;
-    virtual double getScore() const override;
-	virtual double getUtility() const override;
+    virtual std::shared_ptr<Evaluation::ReinforcementEnvironment> cloneSharedPtr() const override;
 
-	/// Inherited via LearningEnvironment
-	virtual bool isUsingUtility() const override;
+	/// Inherited via ReinforcementEnvironment
     virtual bool isTerminal() const override;
 
     double healthy_reward();
@@ -87,7 +77,6 @@ public:
     virtual void computeState();
 
     
-	virtual void initialize_feet_info();
 };
 
 #endif // MUJOCO_HUMANOID_WRAPPER_H

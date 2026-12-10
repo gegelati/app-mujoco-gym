@@ -1,31 +1,42 @@
 #define _USE_MATH_DEFINES // To get M_PI
 #include <math.h>
+#include <limits>
 
 #include "mujocoWrapper.h"
 
 
-std::vector<std::reference_wrapper<const Data::DataHandler>> MujocoWrapper::getDataSources()
+void MujocoWrapper::setStateAt(size_t index, double value)
 {
-	auto result = std::vector<std::reference_wrapper<const Data::DataHandler>>();
-	result.push_back(this->currentState);
-	return result;
+	this->dataSources.at(0).setScalarAt<double>(value, index);
 }
 
-void MujocoWrapper::reset(size_t seed, Learn::LearningMode mode, uint16_t iterationNumber, uint64_t generationNumber)
+std::vector<double> MujocoWrapper::getActions(const Data::DataValue& action) const
 {
-	// Create seed from seed and mode
-	size_t hash_seed = Data::Hash<size_t>()(seed) ^ Data::Hash<Learn::LearningMode>()(mode);
-	if(mode == Learn::LearningMode::VALIDATION){
-		hash_seed = 6416846135168433;
+	std::vector<double> actions(this->nbActions);
+	for (size_t i = 0; i < this->nbActions; i++) {
+		actions[i] = action.view().getScalarAt<double>(i);
 	}
+	return actions;
+}
 
-	saveStateAndAction = mode == Learn::LearningMode::TESTING;
+double MujocoWrapper::getNormal()
+{
+	const double u1 = this->rng.getDouble(std::numeric_limits<double>::min(), 1.0);
+	const double u2 = this->rng.getDouble(0.0, 1.0);
+	return std::sqrt(-2.0 * std::log(u1)) * std::cos(2.0 * M_PI * u2);
+}
 
+void MujocoWrapper::reset(size_t seed)
+{
 	// Reset the RNG
-	this->rng.setSeed(hash_seed);
+	this->rng.setSeed(seed);
 	this->nbActionsExecuted = 0;
-	this->totalReward = 0.0;
-	this->totalUtility = 0.0;
+	this->lastReward = 0.0;
+}
+
+double MujocoWrapper::getLastReward() const
+{
+	return this->lastReward;
 }
 
 
@@ -40,7 +51,7 @@ void MujocoWrapper::initialize_simulation() {
 	if (!m_) {
 		char formattedError[256];
 		sprintf(formattedError, "Load model error: %s", error);
-		mju_error(formattedError);
+		mju_error("%s", formattedError);
 	}
 	// Make data
 	d_ = mj_makeData(m_);
@@ -72,12 +83,6 @@ void MujocoWrapper::do_simulation(std::vector<double>& ctrl, int n_frames) {
 	// computed unless there's a force sensor in the model. See https:
 	// // github.com/openai/gym/issues/1541
 	mj_rnePostConstraint(m_, d_);
-}
-
-
-Data::PrimitiveTypeArray<double>& MujocoWrapper::getCurrentState()
-{
-	return currentState;
 }
 
 
@@ -125,58 +130,3 @@ std::string MujocoWrapper::ExpandEnvVars(const std::string &str) {
 }
 
 
-void MujocoWrapper::registerStateAndAction(const std::vector<double>& actionsID)
-{
-	if(saveStateAndAction){
-		actionData.push_back(actionsID);
-
-		std::vector<double> state;
-		for(size_t i = 0; i < stateSize; i++){
-			state.push_back(*this->currentState.getDataAt(typeid(double), i).getSharedPointer<const double>());
-		}
-		stateData.push_back(state);
-	}
-}
-
-void MujocoWrapper::printStateAndAction(std::string path) const
-{
-	if(saveStateAndAction){
-
-		std::ofstream outFile(path);
-		if (!outFile.is_open()) {
-			std::cerr << "Archive file could not be created " << path << std::endl;
-			return;
-		} else if (actionData.size() == 0 ||stateData.size() == 0 || actionData.size() != stateData.size()){
-			std::cout << actionData.size() << " " << stateData.size() << std::endl;
-			throw std::runtime_error("Action or state data is empty, or don't have the same size");
-		}
-		size_t nbActionData = actionData[0].size();
-		size_t nbStateData = stateData[0].size();
-
-		// Header
-		outFile << "step,";
-		for(size_t i = 0; i < nbActionData; i++){
-			outFile << "action"<<i<<",";
-		}
-		for(size_t i = 0; i < nbStateData; i++){
-			outFile << "state"<<i<<",";
-		}
-		outFile<<"\n";
-
-		for(size_t step = 0; step < actionData.size(); step++){
-			outFile<<step<<",";
-
-			for(size_t i = 0; i < nbActionData; i++){
-				outFile << actionData[step][i]<<",";
-			}
-			for(size_t i = 0; i < nbStateData; i++){
-				outFile << stateData[step][i]<<",";
-			}
-			outFile<<"\n";
-		}
-		outFile.close();
-	} else {
-		throw std::runtime_error("saveStateAndAction should be true");
-	}
-
-}

@@ -12,9 +12,9 @@ protected:
 
     // Parameters
 	double reward_distance_weight = 1.0;
-	double reward_control_weight = 0.1;
-	double reset_noise_scale_pos = -0.1;
-	double reset_noise_scale_vel = -0.005;
+	double reward_control_weight = 1.0;
+	double reset_noise_scale_pos = 0.1;
+	double reset_noise_scale_vel = 0.005;
 public:
 
 
@@ -25,18 +25,20 @@ public:
 	* Attributes angle and velocity are set to 0.0 by default.
 	*/
 	MujocoReacherWrapper(const char *pXmlFile) :
-		MujocoWrapper(2, 10), xmlFile{pXmlFile}
+		MujocoWrapper(2, 11, 50), xmlFile{pXmlFile}
 		{
 			model_path_ = MujocoWrapper::ExpandEnvVars(xmlFile);
+			frame_skip_ = 2;
 			initialize_simulation();
 		};
 
     /**
     * \brief Copy constructor for the armLearnWrapper.
     */ 
-    MujocoReacherWrapper(const MujocoReacherWrapper &other) : MujocoWrapper(other)
+    MujocoReacherWrapper(const MujocoReacherWrapper &other) : MujocoWrapper(other), xmlFile{other.xmlFile}
 	{   
 		model_path_ = MujocoWrapper::ExpandEnvVars(other.xmlFile);
+		frame_skip_ = 2;
 		initialize_simulation();
     }
 
@@ -48,46 +50,21 @@ public:
         // Free MuJoCo model and data
         mj_deleteData(d_);
         mj_deleteModel(m_);
-
-        // Terminate GLFW (crashes with Linux NVidia drivers)
-#if defined(__APPLE__) || defined(_WIN32)
-        glfwTerminate();
-#endif
     }
 
-	/// Inherited via LearningEnvironment
-	virtual void reset(size_t seed = 0, Learn::LearningMode mode = Learn::LearningMode::TRAINING,
-					   uint16_t iterationNumber = 0, uint64_t generationNumber = 0) override;
+	/// Inherited via ReinforcementEnvironment
+	virtual void reset(size_t seed = 0) override;
 
 
-	/// Inherited via LearningEnvironment
-	virtual void doActions(std::vector<double> actionsID) override;
+	/// Inherited via ReinforcementEnvironment
+	virtual void applyAction(const Data::DataValue& action) override;
 
-	/// Inherited via LearningEnvironment
+	/// Inherited via ReinforcementEnvironment
 	virtual bool isCopyable() const override;
 
-	/// Inherited via LearningEnvironment
-	virtual LearningEnvironment* clone() const;
+	/// Inherited via ReinforcementEnvironment
+	virtual std::shared_ptr<Evaluation::ReinforcementEnvironment> cloneSharedPtr() const override;
 
-	/**
-	* \brief Get a score for the pendulum stabilization.
-	*
-	* The score returned at any time can either be positive or negative.
-	*
-	* A positive score is returned if the pendulum has been stabilized, that is,
-	* the isTerminal() method returns true.
-	* In such a case, the returned score will be $10 / ln(nbActionExecuted)$
-	* such that shorter convergence time leads to higher scores.
-	*
-	* A negative score is returned if the pendulum has not been stabilized
-	* (yet).
-	* In such a case, the returned score simply is the average reward since
-	* the last reset.
-	*
-	* \return a double value corresponding to the score.
-	*/
-	virtual double getScore() const override;
-	virtual double getUtility() const override;
 
 	/**
 	* \brief Is the pendulum considered stabilized.

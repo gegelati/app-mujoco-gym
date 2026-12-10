@@ -8,9 +8,9 @@
 
 
 
-void MujocoWalker2DWrapper::reset(size_t seed, Learn::LearningMode mode, uint16_t iterationNumber, uint64_t generationNumber)
+void MujocoWalker2DWrapper::reset(size_t seed)
 {
-	MujocoWrapper::reset(seed, mode, iterationNumber, generationNumber);
+	MujocoWrapper::reset(seed);
 
 
 	std::vector<double> qpos(m_->nq);
@@ -19,17 +19,17 @@ void MujocoWalker2DWrapper::reset(size_t seed, Learn::LearningMode mode, uint16_
 	}
 	std::vector<double> qvel(m_->nv);
 	for (size_t i = 0; i < qvel.size(); i++) {
-		qvel[i] = init_qvel_[i] + this->rng.getDouble(0.0, reset_noise_scale_);
+		qvel[i] = init_qvel_[i] + this->rng.getDouble(-reset_noise_scale_, reset_noise_scale_);
 	}
 	mj_resetData(m_, d_);
 	set_state(qpos, qvel);
 	this->computeState();
 }
 
-void MujocoWalker2DWrapper::doActions(std::vector<double> actionsID)
+void MujocoWalker2DWrapper::applyAction(const Data::DataValue& action)
 {
+	std::vector<double> actionsID = this->getActions(action);
 
-    this->registerStateAndAction(actionsID);
 
 
 	auto x_pos_before = d_->qpos[0];
@@ -48,8 +48,7 @@ void MujocoWalker2DWrapper::doActions(std::vector<double> actionsID)
 	this->computeState();
 
 	// Incremente the reward.
-	this->totalReward += reward + int(useHealthyReward) * healthy_reward();
-	this->totalUtility += reward + healthy_reward();
+	this->lastReward = reward + int(useHealthyReward) * healthy_reward();
 
 	this->nbActionsExecuted++;
 
@@ -60,23 +59,11 @@ bool MujocoWalker2DWrapper::isCopyable() const
 	return true;
 }
 
-Learn::LearningEnvironment* MujocoWalker2DWrapper::clone() const
+std::shared_ptr<Evaluation::ReinforcementEnvironment> MujocoWalker2DWrapper::cloneSharedPtr() const
 {
-	return new MujocoWalker2DWrapper(*this);
+	return std::make_shared<MujocoWalker2DWrapper>(*this);
 }
 
-double MujocoWalker2DWrapper::getScore() const
-{
-	return totalReward;
-}
-double MujocoWalker2DWrapper::getUtility() const
-{
-	return totalUtility;
-}
-bool MujocoWalker2DWrapper::isUsingUtility() const
-{
-	return !useHealthyReward;
-}
 
 bool MujocoWalker2DWrapper::isTerminal() const
 {
@@ -116,25 +103,13 @@ void MujocoWalker2DWrapper::computeState(){
 
 	for (int i = reduction; i < m_->nq; i++) 
 	{
-		currentState.setDataAt(typeid(double), index, d_->qpos[i]);
+		setStateAt(index, d_->qpos[i]);
 		index++;
 	}
 	for (int i = 0; i < m_->nv; i++) 
 	{
-		currentState.setDataAt(typeid(double), index, std::clamp((double)d_->qvel[i], -10.0, 10.0));
+		setStateAt(index, std::clamp((double)d_->qvel[i], -10.0, 10.0));
 		index++;
 	}
 }
 
-
-void MujocoWalker2DWrapper::initialize_feet_info() {
-
-	// Initialize values for feet contact
-	feet_geom_ids_.clear();
-	feet_geom_ids_.push_back(mj_name2id(m_, mjOBJ_GEOM, "foot_geom"));
-	feet_geom_ids_.push_back(mj_name2id(m_, mjOBJ_GEOM, "foot_left_geom"));
-
-	for (size_t j = 0; j < feet_geom_ids_.size(); ++j) {
-		footGeomToIndex[feet_geom_ids_[j]] = j;
-	}
-}
