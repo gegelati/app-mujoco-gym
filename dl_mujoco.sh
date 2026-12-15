@@ -1,10 +1,10 @@
 #!/bin/bash
-# Download MuJoCo in mujoco-gym/lib_mujoco, where CMake looks for it (see MUJOCO_DIR in CMakeLists.txt).
+# Download MuJoCo in mujoco-gym/lib/mujoco, where CMake looks for it (see MUJOCO_DIR in CMakeLists.txt).
 # Runs on Linux, macOS and Windows (Git Bash), with curl and CMake.
 set -e
 
 MUJOCO_VERSION=3.6.0
-INSTALL_DIR="$(cd "$(dirname "$0")" && pwd)/lib_mujoco"
+INSTALL_DIR="$(cd "$(dirname "$0")" && pwd)/lib/mujoco"
 
 # Archive of the release for this system
 case "$(uname -s)-$(uname -m)" in

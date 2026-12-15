@@ -1,7 +1,7 @@
 # MuJoCo environments, as the library app_mujoco_gym.
-# Requires MuJoCo 3: run dl_mujoco.sh (it installs mujoco-gym/lib_mujoco, on Linux, macOS and Windows with Git Bash),
+# Requires MuJoCo 3: run dl_mujoco.sh (it installs mujoco-gym/lib/mujoco, on Linux, macOS and Windows with Git Bash),
 # or set MUJOCO_DIR to the folder of a MuJoCo release.
-set(MUJOCO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib_mujoco" CACHE PATH "Folder of MuJoCo 3 (see dl_mujoco.sh).")
+set(MUJOCO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/mujoco" CACHE PATH "Folder of MuJoCo 3 (see dl_mujoco.sh).")
 
 # ${MUJOCO_DIR} itself holds mujoco.framework on macOS.
 find_path(MUJOCO_INCLUDE_DIR mujoco/mujoco.h HINTS ${MUJOCO_DIR}/include ${MUJOCO_DIR})
@@ -27,7 +27,7 @@ target_link_libraries(app_mujoco_gym PUBLIC GEGELATI::GEGELATI ${MUJOCO_LIBRARY}
 # *******************************************
 # MujocoWrapper::render shows the environment in a window, with GLFW (see src/mujocoRender.h), e.g. libglfw3-dev on
 # Ubuntu. OFF by default: GLFW needs a display and OpenGL, which machines such as clusters may not have.
-option(MUJOCO_RENDER "Render the MuJoCo environments with GLFW (see MujocoWrapper::render)." OFF)
+option(MUJOCO_RENDER "Render the MuJoCo environments with GLFW (see MujocoWrapper::render)." ON)
 
 if(MUJOCO_RENDER)
     find_package(glfw3 QUIET)
